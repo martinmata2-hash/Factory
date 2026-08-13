@@ -1,14 +1,14 @@
 <?php
 namespace App\Core;
+
 use App\Enum\Permiso;
-use App\Models\Data\PoliciesD;
+use App\Models\Data\AccessD;
 use Marve\Ela\Core\CurrentUser;
 use Marve\Ela\Core\DotEnv;
 use Marve\Ela\Core\Generic;
 use Marve\Ela\Core\Model;
 use Marve\Ela\Interfaces\MiddlewareHandleInterface;
-
-
+use stdClass;
 
 class Access extends Model implements MiddlewareHandleInterface
 {
@@ -32,7 +32,10 @@ class Access extends Model implements MiddlewareHandleInterface
         $this->data_base = $data_base;
         $this->mensaje = array();        
         parent::__construct($data_base, "permisos");
-                
+        
+        //Inicar tabla
+        $this->createTable(new AccessD());
+        $this->updateTable();
     }
 
     public function remove(string $id, string $campo="PusID",  int $usuario = 0)
@@ -44,9 +47,8 @@ class Access extends Model implements MiddlewareHandleInterface
   
   
     
-    public function permission($pagina)
+    private function permission($pagina)
     {        
-        $pages = [];
         $access = $this->get(CurrentUser::getId(),"PusUsuario");
         if($access !== 0)
         $pages = explode(",", $access->PusPermisos);
@@ -57,20 +59,6 @@ class Access extends Model implements MiddlewareHandleInterface
         else return false;
     }
     
-    public function addEdit(int $usuario, string $archivo, Permiso $permiso)
-    {        
-        $PERMISOS = new Policies(CurrentUser::getDb());
-        $permisos = $PERMISOS->get("0","","PolUsuario = $usuario AND PolFile = '$archivo'")[0]?? new PoliciesD();          
-        return $permiso->value <= $permisos->PolPolicy;  
-        return match ($permiso) 
-        {
-            Permiso::Eliminar => $permisos->PolPolicy == 1,
-            Permiso::Editar => $permisos->PolPolicy == 2,
-            Permiso::Agregar => $permisos->PolPolicy == 3,
-            Permiso::Ver => $permisos->PolPolicy == 4,                                                    
-             default => false             
-        };            
-    }
     /**
      * Summary of render
      * @param int $usuario
@@ -99,27 +87,21 @@ class Access extends Model implements MiddlewareHandleInterface
                 {
                     $html .= "      <li class='list-group-item'>
                                         <div class='form-check'>                                            
-                                        <input class='form-check-input permisos' type='checkbox' id='id_".$page->ArcID."' value='".$page->ArcID."' />
-                                        <label  class='form-check-label' for='id_".$page->ArcID."' >".$page->ArcNombre."</label>
+                                        <input class='form-check-input' type='checkbox' id='id_".$page->ArcID."' value='".$page->ArcID."' />
+                                        <label  class='form-check-label' for='id_".$page->ArcID."' >".$page->ArcNombre."</label>                                            
+                                        <div class='d-flex align-items-center gap-3 mt-2 ms-4'>
                                             <div class='form-check'>
-                                                <input class='form-check-input' type='radio' name='ArcPermisos_".$page->ArcID."' id='per_View_".$page->ArcID."' value='View'>
-                                                <label class='form-check-label' for='per_View_".$page->ArcID."'>Ver</label>
-                                            </div>
-                                            <div class='form-check'>
-                                                <input class='form-check-input' type='radio' name='ArcPermisos_".$page->ArcID."' id='per_Add_".$page->ArcID."' value='Add'>
-                                                <label class='form-check-label' for='per_Add_".$page->ArcID."'>Agregar</label>
+                                                <input class='form-check-input' type='checkbox' id='id_edit_".$page->ArcID."' value='edit_".$page->ArcID."' />
+                                                <label class='form-check-label' for='id_edit_".$page->ArcID."'>Editar</label>
                                             </div>
 
                                             <div class='form-check'>
-                                                <input class='form-check-input' type='radio' name='ArcPermisos_".$page->ArcID."' id='per_Edit_".$page->ArcID."' value='Edit'>
-                                                <label class='form-check-label' for='per_Edit_".$page->ArcID."'>Editar</label>
+                                                <input class='form-check-input' type='checkbox' id='id_add_".$page->ArcID."' value='add_".$page->ArcID."' />
+                                                <label class='form-check-label' for='id_add_".$page->ArcID."'>Agregar</label>
                                             </div>
-
-                                            <div class='form-check mb-4'>
-                                                <input class='form-check-input' type='radio' name='ArcPermisos_".$page->ArcID."' id='per_Delete_".$page->ArcID."' value='Delete'>
-                                                <label class='form-check-label' for='per_Delete_".$page->ArcID."'>Eliminar</label>
-                                            </div>      
                                         </div>
+                                    </div>
+                                    
                                 </li>";
                     
                 }
@@ -129,35 +111,20 @@ class Access extends Model implements MiddlewareHandleInterface
                 $html .= "    </ul>";
                 $html .= "</div>";
             }
-        }       
+        }
         $html .= "</div>";
-        $html .= "<div class='col-md-4'>
-                    <ul class='list-group' style='margin-left:0.5rem;'>
-                        <li class='list-group-item'>
-                            <div class='form-check'>                                            
-                                <input class='form-check-input permisosEspecial' type='checkbox' id='PerAdd' value='PerAdd' />
-                                <label  class='form-check-label' for='Add' >Agregar nuevos</label>
-                            </div> 
-                        </li>
-                        <li class='list-group-item'>
-                            <div class='form-check'>                                            
-                                <input class='form-check-input permisosEspecial' type='checkbox' id='PerEdit' value='PerEdit' />
-                                <label  class='form-check-label' for='Edit' >Editar existentes</label>                                            
-                            </div>
-                        </li>
-                    </ul>
-                </div>";                
         return $html;
     }
+
         
     public function handle(array $auth)
-    {       
-        $aproved = $this->permission($auth["page"]); 
+    {        
+         $aproved = $this->permission($auth["page"]); 
         if(isset($auth["permisos"]))            
-            return $this->addEdit(CurrentUser::getId(),$auth["page"],Permiso::tryFrom($auth["permisos"]));
-        return $aproved;       
-    }        
-
+            return Permisos::getPermisos(CurrentUser::getId(), Permiso::from($auth["permisos"]), $auth["page"]);
+        return $aproved;   
+    }
+    
     public function getAccess($user)
     {
          $access = $this->get(CurrentUser::getId(),"PusUsuario");

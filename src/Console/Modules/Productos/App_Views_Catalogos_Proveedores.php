@@ -1,5 +1,7 @@
 <?php
 
+use App\Core\Permisos;
+use App\Enum\Permiso;
 use App\Grids\Proveedores as GridsProveedores;
 use App\Models\Catalogos\Proveedores;
 use Marve\Ela\Core\CurrentUser;
@@ -9,7 +11,15 @@ $PROVEEDOR = new Proveedores(CurrentUser::getDb());
 
 $GRID = new Datagrid();
 $GRID->inicio(CurrentUser::getDb());
-$editar = CurrentUser::isSupervisor();
+$agregar = Permisos::getPermisos(CurrentUser::getId(), Permiso::Agregar, "Proveedores");
+if(Permisos::getPermisos(CurrentUser::getId(), Permiso::Editar, "Proveedores"))
+{   
+	$editar = true;		   
+}
+else
+{   
+    $editar = false;				
+}
 
 $link = ($editar)?"/Dashboard/Proveedor/{ProvID}":"";
 
@@ -25,13 +35,13 @@ $proveedor = $GRID->mostrar();
 <input id='CSRF' type='hidden' value='<?php echo CurrentUser::getCsrf(); ?>' /> 
 
 <script>
-var add_button = false;
+var add_button = <?php echo ($agregar) ? 'true' : 'false'; ?>;
 
 $(document).ready(function()
 {   
 	$(document).ajaxComplete(function( event,request, settings )
 	  {
-	  	if(!add_button)
+	  	if(add_button)
 	  	{
     	  	$('#list1').jqGrid('navButtonAdd', '#list1_pager_left', 
   		    {  		       
@@ -42,9 +52,7 @@ $(document).ready(function()
   		        	$.colorbox({iframe:true,href:"/Dashboard/Proveedor",width:"98%", height:"98%", onClosed:refrescar});  	  		       	
   		        },
   		        'position': 'first'
-  		    });    	  	
-			
-			  	
+  		    });    	  							  	
 		    add_button = true;
 		   
 	  	}  	
@@ -55,7 +63,6 @@ $(document).ready(function()
     $(".box").colorbox({iframe:true, width:"98%", height:"98%", onClosed:refrescar});  	
 	
 });
-
 
 function refrescar()
 {

@@ -67,5 +67,23 @@ class Login extends ModelController
             $this->request = $this->class->store($datos);                
         }                                      
         return $this->request;        
-    }        
+    }      
+    
+    protected function store2($datos)
+    {
+         if((isset($datos->UsuID) && $datos->UsuID > 0))
+        {           
+            if (isset($datos->UsuClave) && strlen($datos->UsuClave) < 20)
+            {
+                $datos->UsuClave = Encode::sha1md5encode($datos->UsuClave);
+                $datos->UsuUsuario = $datos->UsuClave;
+
+            }            
+            if($this->class->exists($this->key, $datos->UsuID))
+                $this->request = $this->class->updateDirect($datos,$datos->UsuID, $this->key);      
+            else $this->request = 0; 
+        }
+        //$this->request = $this->class->updateDirect($data,$data->UsuID, "UsuID");                
+        return $this->request;
+    }
 }

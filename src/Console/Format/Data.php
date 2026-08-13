@@ -6,7 +6,7 @@ use stdClass;
 
 class <classname> extends stdClass implements DataInterface
 {
-irp< cilbuppublic> ep
+    <public>
     public function __construct($datos = null)
     {
         try

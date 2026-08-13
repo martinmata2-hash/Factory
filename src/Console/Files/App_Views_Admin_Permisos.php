@@ -43,19 +43,29 @@ $USUARIO = new User();
 var add_button = false;
 $(document).ready(function()
 {
-    obtenerpermisos(<?php echo $params["UsuID"];?>);
+    obtenerpermisos(<?php echo $params["UsuID"];?>);	
     function obtenerpermisos(usuario) //$("#permiso").change(function()
     {			            	 								
 		var data = 
 		{
 			accion:"Permiso/get",
-			data:{PusUsuario:usuario},
+			data:{usuario:usuario},
 			token:$("#CSRF").val()
 		};
 		
 		return AjaxPeticiones.request("/Dashboard/AJax/Controller.php",data,actualizaTree);		
 	}
-
+	function obtenerespeciales(usuario) //$("#permiso").change(function()
+    {			            	 								
+		var data = 
+		{
+			accion:"Permiso/special",
+			data:{usuario:usuario},
+			token:$("#CSRF").val()
+		};
+		
+		return AjaxPeticiones.request("/Dashboard/AJax/Controller.php",data,actualizaTree2);		
+	}
 	$("#submitButtonPermisos").click(function()
 	    {
 		    if($("#permisosusuarios").val() == "0")
@@ -64,44 +74,22 @@ $(document).ready(function()
 				return false;
 		    }
 		    var permisos = "";
-			var policies = "";
 		    $("input:checkbox").each(function()
 		    {
     			if($(this).is(':checked'))
     				if($(this).val() != "0")
     					permisos += $(this).val()+',';   
 		    });
-			$("input:radio").each(function()
-		    {
-				if($(this).is(':checked'))
-				{
-					if($(this).val() != "0")
-					{
-						var id = $(this).attr("id").split("_");
-						var archivo = id[2];
-						console.log(archivo, permisos);
-						if(permisos.includes(archivo))
-						{
-							policies += $(this).val()+',';   
-						}
-						else
-						{
-							$(this).notify("Selecciona el permiso para el archivo ", "info");
-							return false;
-						}
-					}
-				}
-		    });
 		    permisos = permisos.slice(0,-1);
-			policies = policies.slice(0,-1);
 
-			var data = 
+						var data = 
 				{
 					accion:'Permiso/store',
-					data:{PusUsuario:<?php echo $params["UsuID"]; ?>,PusPolicies:policies,PusPermisos:permisos},					
+					data:{PusUsuario:<?php echo $params["UsuID"]; ?>, PusPermisos:permisos},					
 					token:$('#CSRF').val()
 				};			
-		    return AjaxPeticiones.request("/Dashboard/AJax/Controller.php",data,function(){obtenerpermisos(<?php echo $params["UsuID"];?>);},$("#submitButtonPermisos"));					
+		    return AjaxPeticiones.request("/Dashboard/AJax/Controller.php",data,function(){obtenerpermisos(<?php echo $params["UsuID"];?>);
+			$.notify("Permisos actualizados","success")},$("#submitButtonPermisos"));					
 	    });		
      
         function reseteaTree(response)
@@ -109,26 +97,40 @@ $(document).ready(function()
             $('input:checkbox').prop('checked','');		
         }
         function actualizaTree(response)
-        {   
-			$.notify("Permisos cargados", "success");             
-        	$('input:checkbox').prop('checked','');			
-        	var datos = response.PusPermisos.split(',');		
-			$('input:radio').prop('checked','');			
-        	var policies = response.PusPolicies.split(',');
-			for(let i = 0; i < datos.length; i++)
-			{
-				try
-        		{		
-					//alert("#id_"+ policies[i]+"_"+datos[i]);	            		
+        {                
+        	 $('input:checkbox').prop('checked','');			
+        	var datos = response.PusPermisos.split(',');				
+        	$.each(datos, function(i, value)
+        	{
+        		try
+        		{			
+            		
             		//seleccionar el checkbox que pertenece al permiso				
-        			$("#id_"+ datos[i]).prop('checked', true);
-					$("#per_"+policies[i]+"_"+datos[i]).prop('checked', true);		
+        			$("#id_"+ value).prop('checked', true);			
         		}
         		catch (e)
         		{
         			;
         		}
-			}		        								        	
+        	});	
+        	obtenerespeciales(<?php echo $params["UsuID"];?>);		
+        }
+		function actualizaTree2(response)
+        {                
+        	// $('input:checkbox').prop('checked','');			
+        	var datos = response.split(',');				
+        	$.each(datos, function(i, value)
+        	{
+        		try
+        		{			            		
+            		//seleccionar el checkbox que pertenece al permiso				
+        			$("#"+value).prop('checked', true);											
+        		}
+        		catch (e)
+        		{
+        			;
+        		}
+        	});	
         					
         }
 

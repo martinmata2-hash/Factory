@@ -1,6 +1,6 @@
 <?php
 
-use App\Core\Access;
+use App\Core\Permisos;
 use App\Enum\Permiso;
 use App\Grids\Productos as GridsProductos;
 use App\Models\Catalogos\Productos;
@@ -15,15 +15,15 @@ $PRODUCTOS = new Productos(CurrentUser::getDb());
 
 $GRID = new Datagrid();
 $GRID->inicio(CurrentUser::getDb());
-
-if(CurrentUser::isSupervisor())
+$agregar = Permisos::getPermisos(CurrentUser::getId(), Permiso::Agregar, "Productos");
+if(Permisos::getPermisos(CurrentUser::getId(), Permiso::Editar, "Productos"))
 {
    
 		$editar = true;		   
 }
 else
 {   
-    $editar = (new Access())->addEdit(CurrentUser::getId(),Permiso::Editar);	
+    $editar = false;				
 }
 
 $f = array();
@@ -56,12 +56,12 @@ $productos = $GRID->mostrar();
 <input id='CSRF' type='hidden' value='<?php echo CurrentUser::getCsrf(); ?>' /> 
 
 <script>
-var add_button = false;
+var add_button = <?php echo ($agregar) ? 'true' : 'false'; ?>;
 $(document).ready(function()
 {   
 	$(document).ajaxComplete(function( event,request, settings )
 	  {
-	  	if(!add_button)
+	  	if(add_button)
 	  	{
     	  	$('#list1').jqGrid('navButtonAdd', '#list1_pager_left', 
   		    {  		       

@@ -174,6 +174,9 @@ $this->session_id = "";
   `session_id` varchar(40) NOT NULL,
   PRIMARY KEY (`UsuID`),
   UNIQUE KEY `UsuUsuario` (`UsuUsuario`)
-) ENGINE=MyISAM AUTO_INCREMENT=24 DEFAULT CHARSET=utf8 COLLATE=utf8_spanish2_ci";
-    }
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE=utf8_spanish2_ci;
+
+    INSERT INTO `usuarios` (`UsuID`, `UsuCliente`, `UsuCodigo`, `UsuNombre`, `UsuUsuario`, `UsuClave`, `UsuRol`, `UsuEmail`, `UsuCelular`, `UsuToken`, `UsuBd`, `UsuLenguaje`, `UsuActivo`, `UsuEmpresa`, `updated`, `lastupdate`, `UsuClavePAC`, `UsuUsuarioPAC`, `token`, `expiration`, `session_id`) VALUES
+    (1, 0, '01', 'Martin Mata', '3482a7f8ec5b6e9d19fe48be6459c97a', '0c7540eb7e65b553ec1ba6b20de79608', 1, '', '', '', 'posbasico', '', 1, '', 1, '2025-11-08 22:31:42', '8a0373808e836a76f3a89d022184a989', '0c7540eb7e65b553ec1ba6b20de79608', '', 0, '')";
+}
 }
