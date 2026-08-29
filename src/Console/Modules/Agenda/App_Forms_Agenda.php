@@ -11,10 +11,11 @@ class Agenda
 {
     public static function form($arguments = [])
     {                        
-        $FORMA = new Form(1,true,false);
+       $FORMA = new Form(1,true,false);
         $FORMA->fields("agendaForma", "agendaForma", "<center>Agendar Evento</center>");            
             $TITULO = new Input("text");
-            $TITULO->fields("AgeTitulo", "AgeTitulo", "Título");
+            $TITULO->fields("AgeTitulo", "AgeTitulo", "Título")
+            ->hidden("AgeID","AgeID", $arguments['AgeID'] ?? 0);
         $FORMA->add($TITULO);            
             $CLIENTE = new GrupoSelect();
             $CLIENTE->fields("AgeCliente", "AgeCliente", "Cliente")

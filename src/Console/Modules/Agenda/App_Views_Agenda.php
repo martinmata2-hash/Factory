@@ -1,8 +1,9 @@
 <?php
 
 
-use App\Models\Agendas\Agendas;
+use App\Models\Taller\Agendas;
 use Marve\Ela\Core\CurrentUser;
+use Marve\Ela\Html\Table\Table;
 global $params;
 
 $AGENDA = new Agendas(CurrentUser::getDb());
@@ -17,13 +18,45 @@ foreach($eventos as $evento)
     'end' => $evento->AgeFin,
   ];
 }
+
+$agendaList =  $AGENDA->Pagination(6)->Title("<h3>Agendados</h3>")
+  ->Init("AgeID as ID, AgeTitulo as Título,AgeDescripcion as Descripción, AgeInicio as Fecha, AgeCliente")
+  ->Condition("date(AgeInicio) >= '" . date('Y-m-d')."'")
+  ->Order("AgeInicio ASC")
+  ->Show($_GET["page"]??1);
+  $TABLE = new Table();
+  $TABLE->Inicio("eventos","eventos","<h3>Agendados</h3>","table table-striped table-hover table-bordered table-sm");
+  $TABLE->header()->htr()->th("15%","ID")->th("25%","Título")
+  ->th("35%","Descripción")->th("20%","Fecha")->th("5%","Entrada")->body();  
+
+foreach($agendaList["data"] as $value)
+{  
+  $TABLE->tr()->td($value->ID)->td($value->Título)->td($value->Descripción)->td($value->Fecha)
+  ->td("<a href='/Dashboard/Recepcion/" . $value->AgeCliente . "?Entrada=" . $value->ID . "' class='btn btn-primary box'>Entrada</a>");  
+}
+$table = $TABLE->render();
+$navegacion = $agendaList["pagination"];
+//dd($agendaList);
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
+<style>
+.atencion {
+  animation: blinkBorder 1s infinite;
+}
 
-<head>
-  <meta charset="utf-8" />
+@keyframes blinkBorder {
+  0% {
+    box-shadow: 0 0 0 3px rgba(255, 0, 0, 0.0);
+  }
+  50% {
+    box-shadow: 0 0 10px 3px rgba(0, 255, 132, 0.8);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(255, 0, 0, 0.0);
+  }
+}
+</style>
+
   <!-- STANDARD JS -->
   <script src="https://cdn.jsdelivr.net/npm/fullcalendar@7.0.2/all/global.js"></script>
 
@@ -50,28 +83,26 @@ foreach($eventos as $evento)
           right: 'dayGridMonth,timeGridWeek,timeGridDay'
         },
         locale: "es",        
-        dateClick: function(info) {setDate(info.date);},                  
+        dateClick: function(info) {setDate(info.date);},         
+        eventClick: function(info) {setEvent(info.event.id)},         
         events: eventos
       });
       calendar.render();
     });
   </script>
-</head>
 
-<body>
-  <div class="row container-fluid">
-    <div class="col-md-8">
+
+
+  <div class="row container-fluid">    
+    <div class="col-md-6">
+       <?php echo $table; echo $navegacion; ?>      
+    </div>    
+    <div class="col-md-6">
+      <?php echo \App\Taller\Forms\Agenda::form(); ?>           
+    </div>
+    <div class="col-md-12">
       <div id="calendar"></div>
     </div>
-    <div class="col-md-4">
-      <?php echo \App\Taller\Forms\Agenda::form(); ?>
-      <h3>Eventos</h3>
-      <ul>
-        <li>Evento 1 - 28 de agosto de 2026</li>
-        <li>Reunión - 29 de agosto de 2026 a las 10:00 AM</li>
-      </ul>
-    </div>
-</body>
 <script type="module">
   import { Form } from "/Dashboard/js/Form/forma.js";
 
@@ -122,6 +153,21 @@ foreach($eventos as $evento)
     }
   }
 
+  function setEvent(eventId) 
+  {
+    var data = 
+		{
+			accion:"Agenda/get",
+			data:{AgeID:eventId},
+			token:$("#CSRF").val()
+		};
+		
+	  return AjaxPeticiones.request("/Dashboard/AJax/Controller.php",data,
+      function(respuesta){filler(respuesta, 'agenda'); $("#agendaForma").addClass("atencion"), setTimeout(() => $("#agendaForma").removeClass("atencion"), 1000);});		
+      $("#miForm").addClass("blink"), setTimeout(() => $("#miForm").removeClass("blink"), 2000);
+    
+  }
+
   function addHours(date, hours) 
   {
     const d = new Date(date); // copia segura
@@ -150,18 +196,7 @@ foreach($eventos as $evento)
   }
 
   function refrescar(respuesta) 
-  {
-    var data = 
-		{
-			accion:"Agenda/agenda",
-			data:{datos:"hoy"},
-			token:$("#CSRF").val()
-		};
-		
-	//return AjaxPeticiones.request("/Dashboard/AJax/Controller.php",data,function(respuesta){eventos = respuesta;console.log(respuesta); calendar.render();});		
-    //calendar.render();
+  {    
     window.location.reload(); // Por ejemplo, recargar la página 
   }
 </script>
-
-</html>
