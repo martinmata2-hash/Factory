@@ -1,0 +1,12 @@
+vendor/*
+!vendor/marve/
+!vendor/marve/*
+/composer.lock
+# Ignorar archivos Markdown
+*.md
+# Conservar instrucciones generales
+!AGENTS.md
+# Conservar instrucciones GitHub Copilot
+!.github/copilot-instructions.md
+# Conservar instrucciones Continue
+!.continue/rules/funeraria.md

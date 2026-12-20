@@ -14,58 +14,68 @@ class ConsoleApp
 	public function run(): int
 	{
 		$this->registerCommands();
-		$this->parseOptions();
 
-		$command = $this->commands[$this->commandName];
-		$commandInstance = new $command;
-
-		if (!($commandInstance instanceof ConsoleInterface)) 
-        {
-			throw new ConsoleExcepcion('Command is not implementing the correct interface.');
-		}    
-		if (!array_key_exists($this->commandName, $this->commands)) 
-        {            
+		if (!$this->parseOptions())
 			return 0;
+
+		$commandClass = $this->commands[$this->commandName] ?? null;
+		if ($commandClass === null)
+		{
+			fwrite(STDERR, "Comando no reconocido: {$this->commandName}".PHP_EOL);
+			$this->printCommandList();
+			return 2;
 		}
 
-        
-		$status = $commandInstance->execute($this->args);
-		return $status;
+		$commandInstance = new $commandClass();
+		if (!($commandInstance instanceof ConsoleInterface))
+			throw new ConsoleExcepcion("El comando no implementa ConsoleInterface: $commandClass");
+
+		return $commandInstance->execute($this->args);
 	}
 
 	private function registerCommands(): void
 	{
-		$commandFiles = new DirectoryIterator(__DIR__ . '/Commands');
-
-		foreach ($commandFiles as $commandFile) 
-        {
-			if (!$commandFile->isFile()) 
-            {
+		foreach (new DirectoryIterator(__DIR__.'/Commands') as $commandFile)
+		{
+			if (
+				!$commandFile->isFile() ||
+				$commandFile->isLink() ||
+				strtolower($commandFile->getExtension()) !== 'php'
+			)
+			{
 				continue;
 			}
 
-			$command = $this->namespace . pathinfo($commandFile, PATHINFO_FILENAME);
-			$this->commandName = $command::getName();
+			$commandClass = $this->namespace.pathinfo($commandFile->getFilename(), PATHINFO_FILENAME);
+			if (!class_exists($commandClass) || !is_subclass_of($commandClass, ConsoleInterface::class))
+				throw new ConsoleExcepcion("Comando inválido en {$commandFile->getFilename()}");
 
-			$this->commands[$this->commandName] = $command;
+			$name = $commandClass::getName();
+			if ($name === '' || isset($this->commands[$name]))
+				throw new ConsoleExcepcion("Nombre de comando vacío o duplicado: $name");
+
+			$this->commands[$name] = $commandClass;
 		}
 	}
 
-	private function parseOptions(): void
+	private function parseOptions(): bool
 	{
-		if (!isset($this->argv[1])) 
-        {
-			echo "Lista de comandos ejecutable ".PHP_EOL.PHP_EOL;
-			foreach ($this->commands as $key => $value) 
-			{
-				echo $key.PHP_EOL;
-			}
-			//print_r($this->commands);//echo "" $class->intructions();
-			exit();
+		if (!isset($this->argv[1]))
+		{
+			$this->printCommandList();
+			return false;
 		}
 
 		$this->commandName = $this->argv[1];
+		$this->args = array_slice($this->argv, 2);
 
-		$this->args = array_slice($this->argv, 2);		
+		return true;
+	}
+
+	private function printCommandList(): void
+	{
+		echo "Lista de comandos ejecutables".PHP_EOL.PHP_EOL;
+		foreach (array_keys($this->commands) as $name)
+			echo $name.PHP_EOL;
 	}
 }

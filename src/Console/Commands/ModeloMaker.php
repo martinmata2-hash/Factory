@@ -3,162 +3,187 @@ namespace Marve\Factory\Console\Commands;
 
 use Marve\Factory\Console\ConsoleInterface;
 use Marve\Factory\Console\DataHelper;
+use Marve\Factory\Console\FileWriter;
+use RuntimeException;
 
 class ModeloMaker implements ConsoleInterface
-{       
+{
     private $argv;
-    
     private $datamembers;
-
     private $table;
-
     private $className;
-
-    private $temp;
-
     private $classComplete;
-
     private $namespace;
+    private $force = false;
 
-    public function execute(array $argv = []): int 
-    {         
-        if(count($argv) < 3)
+    public function execute(array $argv = []): int
+    {
+        $this->force = end($argv) === "--force";
+        if ($this->force)
+            array_pop($argv);
+
+        if (count($argv) < 3 || count($argv) > 6)
         {
-            echo $this->intructions();
-            return 0;
-        }        
-        $this->argv["Modelo"] = $argv[0];
+            $this->intructions();
+            return 2;
+        }
+
+        $this->argv["Modelo"] = str_replace("\\", "/", $argv[0]);
         $this->argv["Tabla"] = $argv[1];
         $this->argv["id"] = $argv[2];
-        $this->argv["Controller"] = $argv[3]??"";
-        $this->argv["Complex"] = $argv[4]??"";
-        $this->argv["Relacion"] = $argv[5]??"";
-        $rootfolder = "../../..";
-        $directoryName = "$rootfolder/App/Models/Data/";
-        //Check if the directory already exists.
-        if(!is_dir($directoryName))
-        {
-            //Directory does not exist, so lets create it.
-            mkdir($directoryName, 0755, true);
-        }        
-        $folder = dirname($this->argv["Modelo"]);
-        if($folder != ".")
-        {
-            if(!is_dir("$rootfolder/App/Models/$folder"))
-            {
-                mkdir("$rootfolder/App/Models/$folder");
-            }
-        }
-        if($this->verify($this->argv["Tabla"]))
-        {
-            if($this->data($rootfolder) !== false)
-            {
-                if($this->argv["Controller"] !== "")
-                {
-                    if($this->controller($rootfolder) === 0)
-                        return 0;
-                }
-                if($this->argv["Complex"] !== "")
-                {
-                    return $this->complex($rootfolder);
-                }
-                else
-                    return $this->modelo($rootfolder);
-            }
-            else return 0;
-        }
-        else return 0;
+        $this->argv["Controller"] = $argv[3] ?? "";
+        $this->argv["Complex"] = isset($argv[4]) ? str_replace("\\", "/", $argv[4]) : "";
+        $this->argv["Relacion"] = $argv[5] ?? "";
 
-        
-    }    
+        $modelParts = explode("/", $this->argv["Modelo"]);
+        $complexParts = $this->argv["Complex"] === "" ? [] : explode("/", $this->argv["Complex"]);
+        if (
+            preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/D', $this->argv["Tabla"]) !== 1 ||
+            preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/D', $this->argv["id"]) !== 1 ||
+            array_filter($modelParts, static fn($part) => preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/D', $part) !== 1) !== [] ||
+            array_filter($complexParts, static fn($part) => preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/D', $part) !== 1) !== [] ||
+            ($this->argv["Controller"] !== "" && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/D', $this->argv["Controller"]) !== 1) ||
+            ($this->argv["Relacion"] !== "" && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/D', $this->argv["Relacion"]) !== 1)
+        )
+        {
+            fwrite(STDERR, "Los nombres del modelo, tabla, controlador o relación no son válidos.".PHP_EOL);
+            return 2;
+        }
 
-    public static function getName(): string 
-    { 
+        if ($this->argv["Complex"] !== "" && $this->argv["Relacion"] === "")
+        {
+            fwrite(STDERR, "El modelo relacionado requiere especificar la relación.".PHP_EOL);
+            return 2;
+        }
+
+        $root = realpath("../../..");
+        if ($root === false)
+            throw new RuntimeException("No se encontró la raíz de la aplicación.");
+
+        $this->className = end($modelParts);
+        $this->classComplete = implode("\\", $modelParts);
+        $this->namespace = implode("\\", array_slice($modelParts, 0, -1));
+
+        if (!$this->verify($this->argv["Tabla"]))
+        {
+            fwrite(STDERR, "No se pudieron obtener columnas de la tabla indicada.".PHP_EOL);
+            return 1;
+        }
+
+        $writes = [
+            "App/Models/Data/".$this->className."D.php" => $this->dataContents(),
+            "App/Models/".$this->argv["Modelo"].".php" => $this->argv["Complex"] === ""
+                ? $this->modelContents()
+                : $this->complexContents()
+        ];
+        if ($this->argv["Controller"] !== "")
+            $writes["App/Controllers/".$this->argv["Controller"].".php"] = $this->controllerContents();
+
+        foreach ($writes as $relativePath => $_)
+            FileWriter::assertWritable($root, $relativePath, $this->force);
+
+        foreach ($writes as $relativePath => $contents)
+            FileWriter::writeWithin($root, $relativePath, $contents, $this->force);
+
+        return 0;
+    }
+
+    public static function getName(): string
+    {
         return "Factory:Modelo";
     }
 
-    public function intructions(): int 
-    { 
-        echo "console Factory:Modelo Modelo Tabla id Complex Relacion".PHP_EOL;
+    public function intructions(): int
+    {
+        echo "console Factory:Modelo Modelo Tabla id [Controller] [Complex Relacion] [--force]".PHP_EOL;
         echo "Si usa Complex, Relacion es obligatorio".PHP_EOL;
-        echo "---------------------------------".PHP_EOL;  
-        echo " Modelo : Nombre de la clase".PHP_EOL;
-        echo " Tabla : Nombre de la tabla".PHP_EOL;
-        echo " id : id de la tabla".PHP_EOL;   
-        echo " Controller : Nombre del controlador opcional".PHP_EOL;
-        echo " Complex : Modelo relacionado opcional".PHP_EOL;
-        echo " Relacion : Campo relacionado obligatorio si se usa Complex".PHP_EOL;
+        echo "---------------------------------".PHP_EOL;
+        echo " --force : permite sobrescribir archivos existentes".PHP_EOL;
         echo "---------------------------------".PHP_EOL;
         return 0;
     }
 
-    private function complex($folder)
+    private function verify(string $table): bool
     {
-        if($this->argv["Relacion"]!== "")
-        {
-            echo "Creando clases en folder App/Models/".$this->argv["Modelo"].".php ".PHP_EOL;
-            $class = file_get_contents("src/Console/Format/ComplexModel.php");   
-            $buscar = array("<class>","<classD>","<table>","<tableid>","<Modelo>","<ModeloRelacion>");
-            $reemplazar = array($this->className, $this->className."D", $this->argv["Tabla"],
-                    $this->argv["id"], $this->argv["Complex"], $this->argv["Relacion"] );
-            $class = str_replace($buscar, $reemplazar,$class);
-            $filename = "$folder/App/Models/".$this->argv["Modelo"].".php";
-            return file_put_contents($filename, $class);            
-        }
-        else
-            return $this->intructions();
+        $helper = new DataHelper();
+        $this->datamembers = $helper->getDataMembers($table);
+        $this->table = $helper->createTable($table);
+
+        return ($this->datamembers["public"] ?? "") !== "" && isset($this->table[1]);
     }
 
-    private function verify($tabla)
+    private function dataContents(): string
     {
-        $this->classComplete = $this->argv["Modelo"];
-        $this->classComplete = str_replace("/","\\",$this->classComplete);
+        $template = $this->readTemplate("Data.php");
+        $replacements = [
+            $this->className."D",
+            $this->datamembers["public"] ?? "",
+            $this->datamembers["datamembers"] ?? "",
+            $this->table[1] ?? ""
+        ];
 
-        $this->temp = explode("/",$this->argv["Modelo"]);
-        $this->className = end($this->temp);
-        $this->namespace = $this->temp[0];
-
-        $HELPER = new DataHelper();
-        $this->datamembers = $HELPER->getDataMembers($tabla);
-        $this->table = $HELPER->createTable($tabla);        
-        return $this->datamembers["public"] !== "";
-    }
-    private function modelo($folder)
-    {
-        echo "Creando clases en folder App/Models/".$this->argv["Modelo"].".php \n";
-        
-        $class = file_get_contents("src/Console/Format/Model.php");   
-        $buscar = array("<class>","<namespace>","<classD>","<table>","<tableid>");
-        $reemplazar = array($this->className,$this->namespace, $this->className."D", $this->argv["Tabla"],
-                $this->argv["id"]);
-        $class = str_replace($buscar, $reemplazar,$class);
-        $filename = "$folder/App/Models/".$this->argv["Modelo"].".php";
-        return file_put_contents($filename, $class);            
-    }
-    private function data($folder)
-    {
-        echo "Creando clases en folder App/Models/Data/".$this->argv["Modelo"]."D.php \n";
-               
-        $classD = file_get_contents("src/Console/Format/Data.php");
-        $buscar = array("<classname>","<public>","<datamembers>","<create>");        
-        $reemplazar = array($this->className."D", $this->datamembers["public"],$this->datamembers["datamembers"],$this->table[1]);
-        $classD = str_replace($buscar,$reemplazar, $classD);
-        $filename = "$folder/App/Models/Data/".$this->className."D.php";
-        return file_put_contents($filename, $classD);
+        return str_replace(["<classname>", "<public>", "<datamembers>", "<create>"], $replacements, $template);
     }
 
-     private function controller($folder)
+    private function modelContents(): string
     {
+        $template = $this->readTemplate("Model.php");
+        if ($this->namespace === "")
+            $template = str_replace("namespace App\\Models\\<namespace>;", "namespace App\\Models;", $template);
 
-        echo "Creando clases en folder App/Controllers/".$this->argv["Controller"].".php \n";
-        $class = file_get_contents("src/Console/Format/Controller.php");    
-        $buscar = array("<classComplete>","<modelo>", "<controller>", "<key>");
-        $reemplazar = array($this->classComplete,$this->className,$this->argv["Controller"], $this->argv["id"]);
-        $class = str_replace($buscar, $reemplazar,$class);
-        $filename = "$folder/App/Controllers/".$this->argv["Controller"].".php";
-        return file_put_contents($filename, $class);
-        
+        $replacements = [
+            $this->className,
+            $this->namespace,
+            $this->className."D",
+            $this->argv["Tabla"],
+            $this->argv["id"]
+        ];
+
+        return str_replace(["<class>", "<namespace>", "<classD>", "<table>", "<tableid>"], $replacements, $template);
     }
-    
+
+    private function complexContents(): string
+    {
+        $template = $this->readTemplate("ComplexModel.php");
+        if ($this->namespace !== "")
+            $template = str_replace("namespace App\\Models;", "namespace App\\Models\\".$this->namespace.";", $template);
+
+        $relatedModel = implode("\\", explode("/", $this->argv["Complex"]));
+        $replacements = [
+            $this->className,
+            $this->className."D",
+            $this->argv["Tabla"],
+            $this->argv["id"],
+            $relatedModel,
+            $this->argv["Relacion"]
+        ];
+
+        return str_replace(
+            ["<class>", "<classD>", "<table>", "<tableid>", "<Modelo>", "<ModeloRelacion>"],
+            $replacements,
+            $template
+        );
+    }
+
+    private function controllerContents(): string
+    {
+        $template = $this->readTemplate("Controller.php");
+        $replacements = [
+            $this->classComplete,
+            $this->className,
+            $this->argv["Controller"],
+            $this->argv["id"]
+        ];
+
+        return str_replace(["<classComplete>", "<modelo>", "<controller>", "<key>"], $replacements, $template);
+    }
+
+    private function readTemplate(string $filename): string
+    {
+        $contents = file_get_contents(__DIR__."/../Format/".$filename);
+        if ($contents === false)
+            throw new RuntimeException("No se pudo leer la plantilla: $filename");
+
+        return $contents;
+    }
 }
-

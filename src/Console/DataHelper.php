@@ -3,6 +3,8 @@ namespace Marve\Factory\Console;
 
 use Marve\Ela\Core\DotEnv;
 use Marve\Ela\MySql\Query;
+use InvalidArgumentException;
+use RuntimeException;
 
 class DataHelper extends Query
 {
@@ -18,60 +20,90 @@ class DataHelper extends Query
      */
     protected function getFields($tabla): array
     {
-        $datos = array();
-        $tabla = $this->conection->real_escape_string($tabla);    
-        $fields = $this->conection->query("show columns from $tabla");       
+        $fields = $this->conection->query('SHOW COLUMNS FROM '.$this->quoteIdentifier($tabla));
+        if ($fields === false || !is_object($fields) || !method_exists($fields, 'fetch_object'))
+            throw new RuntimeException("No se pudieron consultar las columnas de la tabla.");
+
+        $datos = [];
         while ($fila = $fields->fetch_object())
         {
             $datos[] = $fila;
-        }       
+        }
+
         return $datos;
     }
-    public function getDataMembers($tabla)
+
+    public function getDataMembers($tabla): array
     {
         $datos = $this->getFields($tabla);
-                
-        $datamembers =  "";
+
+        $datamembers = "";
         $public = "";
-        foreach ($datos as $value) 
-        {                        
-            if(substr($value->Type, 0,3) == "int")
+        foreach ($datos as $value)
+        {
+            $field = $value->Field ?? null;
+            if (
+                !is_string($field) ||
+                preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $field) !== 1 ||
+                strcasecmp($field, 'this') === 0
+            )
             {
-                $asignation = " = 0;";
-                $documentation = "/**\n* @var int\n*\n*/";
+                throw new RuntimeException("Nombre de columna no válido para generar una propiedad PHP.");
             }
-            else 
+
+            $type = strtolower((string)($value->Type ?? ""));
+            $isInteger = preg_match('/\A(?:tinyint|smallint|mediumint|int|bigint)\b/', $type) === 1;
+            if ($isInteger)
             {
-                $asignation = " = \"\";";
-                $documentation = "/**\n* @var string\n*\n*/\n";
+                $assignment = " = 0;";
+                $phpType = "int";
             }
-            $public .= $documentation."public $".$value->Field.";\n";
-            $datamembers .= "$"."this->".$value->Field.$asignation."\n";
+            else
+            {
+                $assignment = " = \"\";";
+                $phpType = "string";
+            }
+
+            $public .= "/**\n* @var $phpType\n*\n*/\npublic \$$field;\n";
+            $datamembers .= '$this->'.$field.$assignment."\n";
         }
-        return array("public"=>$public, "datamembers"=>$datamembers);
+
+        return ["public" => $public, "datamembers" => $datamembers];
     }
-    
+
     public function createTable($tabla)
     {
-        $datos = array();
-        $result = $this->conection->query("show create table $tabla");
-        while ($fila = $result->fetch_array())
-        {
-            $datos = $fila;
-        }
-        return $datos;
+        $result = $this->conection->query('SHOW CREATE TABLE '.$this->quoteIdentifier($tabla));
+        if ($result === false || !is_object($result) || !method_exists($result, 'fetch_array'))
+            throw new RuntimeException("No se pudo consultar la definición de la tabla.");
+
+        $row = $result->fetch_array();
+        return is_array($row) ? $row : [];
     }
 
     public function dropTable($tabla)
     {
-        $tabla = $this->conection->real_escape_string($tabla);    
-        return $this->conection->query("drop table if exists $tabla");
+        return $this->conection->query('DROP TABLE IF EXISTS '.$this->quoteIdentifier($tabla));
     }
 
     public function createTableFromQuery($query)
     {
-        $tabla = $this->conection->real_escape_string($query);    
+        if (!is_string($query) || trim($query) === '')
+            throw new InvalidArgumentException("La consulta SQL no puede estar vacía.");
+
         return $this->conection->query($query);
     }
-    
+
+    private function quoteIdentifier($identifier): string
+    {
+        if (
+            !is_string($identifier) ||
+            preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $identifier) !== 1
+        )
+        {
+            throw new InvalidArgumentException("Identificador SQL no válido.");
+        }
+
+        return '`'.$identifier.'`';
+    }
 }

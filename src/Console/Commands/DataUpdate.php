@@ -2,6 +2,7 @@
 namespace Marve\Factory\Console\Commands;
 use DirectoryIterator;
 use Marve\Factory\Console\ConsoleInterface;
+use RuntimeException;
 
 class DataUpdate implements ConsoleInterface
 {       
@@ -13,32 +14,41 @@ class DataUpdate implements ConsoleInterface
     private $temp;
 
     public function execute(array $argv = []): int 
-    {         
-        if(count($argv) < 1)
+    {
+        if (count($argv) !== 1 || $argv[0] !== "All")
         {
-            echo $this->intructions();
-            return 0;
-        }        
-        $this->argv["All"] = $argv[0];
-            
-        $root = "../../..";
-        $folders = "$root/App/Models/Data/";
-
-        
-        
-        $commandFiles = new DirectoryIterator($folders);
-		foreach ($commandFiles as $commandFile) 
-        {
-			if (!$commandFile->isFile()) 
-            {
-				continue;
-			}
-            $class = str_replace("D.php","",$commandFile->getFilename());
-            $table = strtolower($class);
-            exec("php console Factory:Data $class $table");            
+            $this->intructions();
+            return 2;
         }
-        return 1;        
-    }    
+
+        $root = realpath("../../..");
+        if ($root === false)
+            throw new RuntimeException("No se encontró la raíz de la aplicación.");
+
+        $folders = $root.DIRECTORY_SEPARATOR."App".DIRECTORY_SEPARATOR."Models".DIRECTORY_SEPARATOR."Data";
+        if (!is_dir($folders))
+            throw new RuntimeException("No se encontró el directorio de modelos Data: $folders");
+
+        $commandFiles = new DirectoryIterator($folders);
+        foreach ($commandFiles as $commandFile)
+        {
+            if (
+                !$commandFile->isFile() ||
+                preg_match('/\A[A-Za-z_][A-Za-z0-9_]*D\.php\z/D', $commandFile->getFilename()) !== 1
+            )
+            {
+                continue;
+            }
+
+            $model = substr($commandFile->getFilename(), 0, -5);
+            $table = strtolower($model);
+            $status = (new DataMaker())->execute([$model, $table, "--force"]);
+            if ($status !== 0)
+                return $status;
+        }
+
+        return 0;
+    }
 
     public static function getName(): string 
     { 
